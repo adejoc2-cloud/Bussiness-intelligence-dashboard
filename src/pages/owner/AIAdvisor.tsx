@@ -19,10 +19,10 @@ function parseAIResponse(text: string) {
     recommendation: ''
   };
 
-  const criticalMatch = text.match(/CRITICAL ISSUES[:\s]*([\s\S]*?)(?=##\s*WARNINGS|WARNINGS[:\s]|$)/i);
-  const warningsMatch = text.match(/WARNINGS[:\s]*([\s\S]*?)(?=##\s*OPPORTUNITIES|OPPORTUNITIES[:\s]|$)/i);
-  const opportunitiesMatch = text.match(/OPPORTUNITIES[:\s]*([\s\S]*?)(?=##\s*ONE RECOMMENDATION|ONE RECOMMENDATION[:\s]|$)/i);
-  const recommendationMatch = text.match(/ONE RECOMMENDATION[:\s]*([\s\S]*?)$/i);
+  const criticalMatch = text.match(/CRITICAL[:\s]*([\s\S]*?)(?=WARNING[:\s]|$)/i);
+  const warningsMatch = text.match(/WARNING[:\s]*([\s\S]*?)(?=OPPORTUNITY[:\s]|$)/i);
+  const opportunitiesMatch = text.match(/OPPORTUNITY[:\s]*([\s\S]*?)(?=RECOMMENDATION[:\s]|$)/i);
+  const recommendationMatch = text.match(/RECOMMENDATION[:\s]*([\s\S]*?)$/i);
 
   sections.critical = criticalMatch?.[1]?.trim() || 'No critical issues';
   sections.warnings = warningsMatch?.[1]?.trim() || 'No warnings';
@@ -103,15 +103,20 @@ export default function AIAdvisor() {
       const expensesData = expensesRes.data || [];
       const alertsData = alertsRes.data || [];
 
-      const promptText = `You are OpsIQ, an advanced business intelligence system for retail businesses. Analyze this real business data and respond with exactly 4 sections:
+      const promptText = `You are a CFO analyzing this retail business. Respond with exactly 4 sections using this format:
 
-CRITICAL ISSUES: List every problem with exact financial impact
-WARNINGS: Things needing attention before they become losses  
-OPPORTUNITIES: Specific products or actions to increase profit today
-ONE RECOMMENDATION: Single most important action right now
+CRITICAL: [max 3 sentences, real data only]
+WARNING: [max 3 sentences, real data only]
+OPPORTUNITY: [max 3 sentences, real data only]
+RECOMMENDATION: [max 3 sentences, real data only]
 
-Use real numbers from the data. Be direct like a CFO.
-Never use placeholder text.
+Rules:
+- No markdown symbols (no ##, no bullet dots)
+- Use real sales numbers, real product names, real staff names from the data
+- Maximum 3 sentences per section
+- Sound like a real CFO talking directly to the owner
+- Be specific with actual data points
+- If no data exists, say "No data available"
 
 BUSINESS DATA:
 Sales today: ${JSON.stringify(salesData)}
