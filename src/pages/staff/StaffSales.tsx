@@ -45,7 +45,7 @@ const StaffSales = () => {
   } catch (e) {
     console.error('Failed to parse staffSession from localStorage:', e);
   }
-  const businessId = localStorage.getItem('business_id') || staffSession.business_id
+  const businessId = staffSession.business_id
   const currency = localStorage.getItem('currency') || 'USD'
 
   const fetchProducts = useCallback(async () => {
@@ -62,7 +62,7 @@ const StaffSales = () => {
   }, [businessId])
 
   const fetchTodaySales = useCallback(async () => {
-    const businessId = localStorage.getItem('business_id') || staffSession.business_id
+    const businessId = staffSession.business_id
     
     const todayStart = new Date()
     todayStart.setHours(0, 0, 0, 0)

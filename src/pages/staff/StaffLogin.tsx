@@ -93,6 +93,7 @@ export default function StaffLogin() {
       };
 
       saveStaffSession(session);
+      localStorage.setItem('business_id', staff.business_id.toString());
       navigate('/staff/sales');
     } catch (e) {
       setError('Login failed. Please try again.');
