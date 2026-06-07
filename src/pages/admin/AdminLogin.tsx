@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-const ADMIN_PASSWORD = 'opsiq_admin_2024';
+const ADMIN_PASSWORD = import.meta.env.VITE_ADMIN_PASSWORD || 'opsiq_secure_admin_2024';
 const ADMIN_SESSION_KEY = 'opsiq_admin_session';
 
 export default function AdminLogin() {
