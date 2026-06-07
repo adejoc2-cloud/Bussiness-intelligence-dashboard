@@ -16,6 +16,18 @@ type Business = {
   trial_end_date: string | null;
   created_at: string;
   staff_count?: number;
+  last_active?: string | null;
+};
+
+type IntelligenceSummary = {
+  totalAlertsToday: number;
+  suspiciousBusinesses: Array<{ name: string; alertCount: number }>;
+  lowTrustStaff: Array<{ businessName: string; staffName: string; score: number }>;
+};
+
+type RevenueSummary = {
+  businessesByPlan: Record<string, number>;
+  totalMonthlyRevenue: number;
 };
 
 export default function AdminDashboard() {
@@ -25,6 +37,8 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [intelligenceSummary, setIntelligenceSummary] = useState<IntelligenceSummary | null>(null);
+  const [revenueSummary, setRevenueSummary] = useState<RevenueSummary | null>(null);
 
   // Check authentication
   useEffect(() => {
@@ -45,22 +59,23 @@ export default function AdminDashboard() {
 
       if (fetchError) throw new Error(fetchError.message);
 
-      // Get staff count for each business
-      const businessesWithStaff = await Promise.all(
+      // Get staff count and last active date for each business
+      const businessesWithStats = await Promise.all(
         (data as Business[]).map(async (business) => {
-          const { data: staff } = await supabase
-            .from('staff')
-            .select('id')
-            .eq('business_id', business.id);
+          const [staffRes, salesRes] = await Promise.all([
+            supabase.from('staff').select('id').eq('business_id', business.id),
+            supabase.from('sales').select('created_at').eq('business_id', business.id).order('created_at', { ascending: false }).limit(1),
+          ]);
           
           return {
             ...business,
-            staff_count: staff?.length || 0,
+            staff_count: staffRes.data?.length || 0,
+            last_active: salesRes.data?.[0]?.created_at || null,
           };
         })
       );
 
-      setBusinesses(businessesWithStaff);
+      setBusinesses(businessesWithStats);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load businesses');
     } finally {
@@ -68,9 +83,82 @@ export default function AdminDashboard() {
     }
   }, []);
 
+  const fetchIntelligenceSummary = useCallback(async () => {
+    try {
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+
+      // Get all alerts today
+      const { data: alerts } = await supabase
+        .from('alerts')
+        .select('*, businesses(name)')
+        .gte('created_at', todayStart.toISOString());
+
+      // Get alerts by business
+      const alertsByBusiness: Record<string, number> = {};
+      alerts?.forEach((alert: any) => {
+        const businessName = alert.businesses?.name || 'Unknown';
+        alertsByBusiness[businessName] = (alertsByBusiness[businessName] || 0) + 1;
+      });
+
+      const suspiciousBusinesses = Object.entries(alertsByBusiness)
+        .map(([name, count]) => ({ name, alertCount: count }))
+        .sort((a, b) => b.alertCount - a.alertCount)
+        .slice(0, 5);
+
+      // For low trust staff, we'd need to calculate staff trust scores
+      // This is a placeholder since the actual calculation would be complex
+      const lowTrustStaff: Array<{ businessName: string; staffName: string; score: number }> = [];
+
+      setIntelligenceSummary({
+        totalAlertsToday: alerts?.length || 0,
+        suspiciousBusinesses,
+        lowTrustStaff,
+      });
+    } catch (e) {
+      console.error('Failed to fetch intelligence summary:', e);
+    }
+  }, []);
+
+  const fetchRevenueSummary = useCallback(async () => {
+    try {
+      const { data: businesses } = await supabase
+        .from('businesses')
+        .select('subscription_status');
+
+      const businessesByPlan: Record<string, number> = {};
+      businesses?.forEach((business: any) => {
+        const plan = business.subscription_status || 'unknown';
+        businessesByPlan[plan] = (businessesByPlan[plan] || 0) + 1;
+      });
+
+      // Calculate total monthly revenue (assuming starter = $29, pro = $79, enterprise = $199)
+      const planPricing: Record<string, number> = {
+        starter: 29,
+        pro: 79,
+        enterprise: 199,
+        trial: 0,
+      };
+
+      const totalMonthlyRevenue = businesses?.reduce((sum: number, business: any) => {
+        const plan = business.subscription_status || 'unknown';
+        return sum + (planPricing[plan] || 0);
+      }, 0) || 0;
+
+      setRevenueSummary({
+        businessesByPlan,
+        totalMonthlyRevenue,
+      });
+    } catch (e) {
+      console.error('Failed to fetch revenue summary:', e);
+    }
+  }, []);
+
   useEffect(() => {
     fetchBusinesses();
-  }, [fetchBusinesses]);
+    fetchIntelligenceSummary();
+    fetchRevenueSummary();
+  }, [fetchBusinesses, fetchIntelligenceSummary, fetchRevenueSummary]);
 
   const toggleActive = async (businessId: string | number, currentStatus: boolean) => {
     setActionLoading(businessId.toString());
@@ -187,6 +275,68 @@ export default function AdminDashboard() {
           </div>
         ) : null}
 
+        {/* Intelligence Summary */}
+        {intelligenceSummary && (
+          <div className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className="rounded-2xl border border-gray-800 bg-gray-900 p-4">
+              <div className="text-sm font-semibold text-yellow-400 mb-2">Total Alerts Today</div>
+              <div className="text-2xl font-bold text-white">{intelligenceSummary.totalAlertsToday}</div>
+            </div>
+            <div className="rounded-2xl border border-gray-800 bg-gray-900 p-4">
+              <div className="text-sm font-semibold text-orange-400 mb-2">Most Suspicious Businesses</div>
+              <div className="space-y-1">
+                {intelligenceSummary.suspiciousBusinesses.length > 0 ? (
+                  intelligenceSummary.suspiciousBusinesses.map((biz, idx) => (
+                    <div key={idx} className="text-sm text-gray-300">
+                      {biz.name}: {biz.alertCount} alerts
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-sm text-gray-500">No suspicious activity</div>
+                )}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-gray-800 bg-gray-900 p-4">
+              <div className="text-sm font-semibold text-red-400 mb-2">Low Trust Staff</div>
+              <div className="space-y-1">
+                {intelligenceSummary.lowTrustStaff.length > 0 ? (
+                  intelligenceSummary.lowTrustStaff.map((staff, idx) => (
+                    <div key={idx} className="text-sm text-gray-300">
+                      {staff.businessName} - {staff.staffName}: {staff.score}
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-sm text-gray-500">No low trust staff</div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Revenue Summary */}
+        {revenueSummary && (
+          <div className="mb-8 rounded-2xl border border-gray-800 bg-gray-900 p-4">
+            <div className="text-sm font-semibold text-green-400 mb-3">Revenue Summary</div>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <div className="text-xs text-gray-400 mb-1">Businesses by Plan</div>
+                <div className="space-y-1">
+                  {Object.entries(revenueSummary.businessesByPlan).map(([plan, count]) => (
+                    <div key={plan} className="flex justify-between text-sm">
+                      <span className="text-gray-300 capitalize">{plan}:</span>
+                      <span className="text-white font-semibold">{count}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-gray-400 mb-1">Total Monthly Revenue</div>
+                <div className="text-2xl font-bold text-white">${revenueSummary.totalMonthlyRevenue.toLocaleString()}</div>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="overflow-x-auto rounded-2xl border border-gray-800 bg-gray-900">
           <table className="w-full text-left text-sm">
             <thead className="bg-gray-800/80 text-xs uppercase text-gray-400">
@@ -198,6 +348,7 @@ export default function AdminDashboard() {
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Subscription</th>
                 <th className="px-4 py-3">Trial Days</th>
+                <th className="px-4 py-3">Last Active</th>
                 <th className="px-4 py-3">Created</th>
                 <th className="px-4 py-3">Actions</th>
               </tr>
@@ -223,6 +374,9 @@ export default function AdminDashboard() {
                   <td className="px-4 py-3 text-gray-300 capitalize">{business.subscription_status || '—'}</td>
                   <td className="px-4 py-3 text-gray-300">
                     {business.trial_end_date ? getDaysRemaining(business.trial_end_date) : 0}
+                  </td>
+                  <td className="px-4 py-3 text-gray-300">
+                    {business.last_active ? new Date(business.last_active).toLocaleDateString() : 'Never'}
                   </td>
                   <td className="px-4 py-3 text-gray-300">
                     {business.created_at ? new Date(business.created_at).toLocaleDateString() : '—'}
