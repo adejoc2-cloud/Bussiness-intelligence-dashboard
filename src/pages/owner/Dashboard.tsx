@@ -162,7 +162,24 @@ export default function Dashboard() {
 
   const todayISO = useMemo(() => startOfTodayISO(), []);
 
+  const fetchBusinessIdFromAuth = useCallback(async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const businessId = user.user_metadata.business_id;
+        if (businessId) {
+          localStorage.setItem('business_id', businessId);
+          return businessId;
+        }
+      }
+    } catch (e) {
+      console.error('Failed to fetch business_id from auth:', e);
+    }
+    return localStorage.getItem('business_id');
+  }, []);
+
   const checkRefundAndVoidAlerts = useCallback(async () => {
+    const businessId = await fetchBusinessIdFromAuth();
     if (!businessId) return;
     
     const todayStart = new Date();
@@ -672,10 +689,10 @@ export default function Dashboard() {
         }
       }
     }
-  }, [businessId]);
+  }, [fetchBusinessIdFromAuth]);
 
   const fetchDashboardData = useCallback(async () => {
-    const businessId = localStorage.getItem('business_id');
+    const businessId = await fetchBusinessIdFromAuth();
     if (!businessId) return;
     
     // Get ALL sales today
@@ -719,10 +736,10 @@ export default function Dashboard() {
     if (firstSale) {
       setFirstSaleDate(firstSale.created_at);
     }
-  }, []);
+  }, [fetchBusinessIdFromAuth]);
 
   const fetchStaffIntelligence = useCallback(async () => {
-    const businessId = localStorage.getItem('business_id');
+    const businessId = await fetchBusinessIdFromAuth();
     if (!businessId) return;
 
     const todayStart = new Date();
@@ -907,12 +924,13 @@ export default function Dashboard() {
         avgExpensePerStaff,
       },
     });
-  }, []);
+  }, [fetchBusinessIdFromAuth]);
 
   const fetchCoreData = useCallback(async () => {
+    const businessId = await fetchBusinessIdFromAuth();
     if (!businessId) {
       setLoading(false);
-      setError('No business_id found. Please use Development Access first.');
+      setError('No business_id found. Please log in again.');
       return;
     }
 
@@ -951,9 +969,10 @@ export default function Dashboard() {
     } finally {
       setLoading(false);
     }
-  }, [businessId, todayISO]);
+  }, [fetchBusinessIdFromAuth, todayISO]);
 
   const fetchAlerts = useCallback(async () => {
+    const businessId = await fetchBusinessIdFromAuth();
     if (!businessId) return;
     setAlertsLoading(true);
     try {
@@ -1016,7 +1035,7 @@ export default function Dashboard() {
     } finally {
       setAlertsLoading(false);
     }
-  }, [businessId]);
+  }, [fetchBusinessIdFromAuth]);
 
   useEffect(() => {
     setLoading(true);

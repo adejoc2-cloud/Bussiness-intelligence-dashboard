@@ -77,6 +77,15 @@ export default function OwnerLogin() {
 
     clearStaffSession();
     setBusinessId(business.id);
+    
+    // Store business_id in auth metadata for consistency
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      await supabase.auth.updateUser({
+        data: { business_id: business.id }
+      });
+    }
+    
     navigate('/owner/dashboard', { replace: true });
   }
 
@@ -104,6 +113,15 @@ export default function OwnerLogin() {
 
     clearStaffSession();
     setBusinessId(business.id);
+    
+    // Store business_id in auth metadata for consistency
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      await supabase.auth.updateUser({
+        data: { business_id: business.id }
+      });
+    }
+    
     navigate('/owner/dashboard', { replace: true });
   }
 
