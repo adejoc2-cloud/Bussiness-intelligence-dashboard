@@ -1084,8 +1084,6 @@ export default function Dashboard() {
       };
     }
 
-    const hasSales = salesToday.length > 0;
-
     // Profit performance: normalize profit/revenue.
     const totalRevenue = salesToday.reduce(
       (sum, s) => sum + (s.revenue ?? s.total ?? 0),

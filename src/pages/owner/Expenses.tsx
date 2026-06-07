@@ -14,6 +14,7 @@ const CATEGORIES = [
   'Equipment',
   'Repairs',
   'Other',
+  'General',
 ] as const;
 
 type Category = (typeof CATEGORIES)[number];
